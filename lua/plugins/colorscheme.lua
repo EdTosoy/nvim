@@ -7,7 +7,7 @@ return {
 				compile_path = vim.fn.stdpath("cache") .. "/github-theme",
 				compile_file_suffix = "_compiled",
 				hide_end_of_buffer = true,
-				transparent = false,
+				transparent = true,
 				terminal_colors = true,
 				dim_inactive = false,
 				styles = {
