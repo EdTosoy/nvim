@@ -5,13 +5,20 @@ return {
 	},
 	config = function()
 		-- --------------------------------------------------------
-		-- On attach — keymaps, highlights, inlay hints
+		-- LSP lifecycle
 		-- --------------------------------------------------------
+		local lsp_attach = vim.api.nvim_create_augroup("lsp-attach", { clear = true })
+		local lsp_detach = vim.api.nvim_create_augroup("lsp-detach", { clear = true })
+		local lsp_highlight = vim.api.nvim_create_augroup("lsp-highlight", { clear = true })
+
 		vim.api.nvim_create_autocmd("LspAttach", {
-			group = vim.api.nvim_create_augroup("lsp-attach", { clear = true }),
+			group = lsp_attach,
 			callback = function(event)
 				local map = function(keys, func, desc, mode)
-					vim.keymap.set(mode or "n", keys, func, { buffer = event.buf, desc = "LSP: " .. desc })
+					vim.keymap.set(mode or "n", keys, func, {
+						buffer = event.buf,
+						desc = "LSP: " .. desc,
+					})
 				end
 
 				map("grn", vim.lsp.buf.rename, "Rename")
@@ -25,34 +32,40 @@ return {
 					client.server_capabilities.semanticTokensProvider = nil
 				end
 
-				-- Highlight references to the word under cursor
+				-- Highlight references to the word under cursor.
 				if client and client:supports_method("textDocument/documentHighlight", event.buf) then
-					local hl = vim.api.nvim_create_augroup("lsp-highlight", { clear = false })
 					vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
 						buffer = event.buf,
-						group = hl,
+						group = lsp_highlight,
 						callback = vim.lsp.buf.document_highlight,
 					})
+
 					vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
 						buffer = event.buf,
-						group = hl,
+						group = lsp_highlight,
 						callback = vim.lsp.buf.clear_references,
-					})
-					vim.api.nvim_create_autocmd("LspDetach", {
-						group = vim.api.nvim_create_augroup("lsp-detach", { clear = true }),
-						callback = function(ev)
-							vim.lsp.buf.clear_references()
-							vim.api.nvim_clear_autocmds({ group = "lsp-highlight", buffer = ev.buf })
-						end,
 					})
 				end
 
-				-- Toggle inlay hints
+				-- Toggle inlay hints.
 				if client and client:supports_method("textDocument/inlayHint", event.buf) then
 					map("<leader>th", function()
-						vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }))
+						vim.lsp.inlay_hint.enable(
+							not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf })
+						)
 					end, "Toggle inlay hints")
 				end
+			end,
+		})
+
+		vim.api.nvim_create_autocmd("LspDetach", {
+			group = lsp_detach,
+			callback = function(event)
+				vim.lsp.buf.clear_references()
+				vim.api.nvim_clear_autocmds({
+					group = lsp_highlight,
+					buffer = event.buf,
+				})
 			end,
 		})
 
@@ -84,7 +97,6 @@ return {
 		-- --------------------------------------------------------
 		vim.lsp.config("angularls", {
 			filetypes = { "typescript", "html", "htmlangular" },
-
 			root_markers = {
 				"angular.json",
 				"nx.json",
@@ -139,12 +151,10 @@ return {
 				"terraform.tf",
 				"main.tf",
 			},
-
 			on_attach = function()
 				print("terraformls attached")
 			end,
 		})
-
 		vim.lsp.enable("terraformls")
 
 		-- --------------------------------------------------------
@@ -189,14 +199,15 @@ return {
 
 		-- --------------------------------------------------------
 		-- Prisma
-		-- Requires in project: npm i -D prettier-plugin-prisma
-		-- Requires in .prettierrc: { "plugins": ["prettier-plugin-prisma"] }
+		-- Requires prettier-plugin-prisma in the project.
 		-- --------------------------------------------------------
 		vim.lsp.config("prismals", {})
 		vim.lsp.enable("prismals")
 
 		-- --------------------------------------------------------
-		-- Python — basedpyright (type checking/completions) + ruff (lint/format)
+		-- Python
+		-- basedpyright: type checking / completions
+		-- Ruff: linting / formatting
 		-- --------------------------------------------------------
 		vim.lsp.config("basedpyright", {
 			root_markers = {
@@ -227,17 +238,19 @@ return {
 			end,
 		})
 		vim.lsp.enable("ruff")
+
 		-- --------------------------------------------------------
-		-- Lua (for editing this config)
+		-- Lua
 		-- --------------------------------------------------------
 		vim.lsp.config("lua_ls", {
 			on_init = function(client)
 				if client.workspace_folders then
 					local path = client.workspace_folders[1].name
-					if path ~= vim.fn.stdpath("config") and (vim.uv.fs_stat(path .. "/.luarc.json")) then
+					if path ~= vim.fn.stdpath("config") and vim.uv.fs_stat(path .. "/.luarc.json") then
 						return
 					end
 				end
+
 				client.config.settings.Lua = vim.tbl_deep_extend("force", client.config.settings.Lua, {
 					runtime = { version = "LuaJIT" },
 					workspace = {

@@ -21,13 +21,20 @@ return {
 		require("mini.files").setup({
 			windows = { preview = true, width_preview = 50 },
 			options = { use_as_default_explorer = true },
+			content = {
+				filter = function()
+					return true
+				end,
+			},
 		})
+
 		vim.keymap.set("n", "<leader>.", function()
 			local mf = require("mini.files")
 			if not mf.close() then
 				mf.open(vim.api.nvim_buf_get_name(0))
 			end
 		end, { desc = "File explorer (current file)" })
+
 		vim.keymap.set("n", "<leader>E", function()
 			local mf = require("mini.files")
 			if not mf.close() then
@@ -38,7 +45,7 @@ return {
 		-- Statusline
 		require("mini.statusline").setup({ use_icons = vim.g.have_nerd_font })
 
-		-- Mode colors — GitHub Dark Dimmed palette (matches qutebrowser theme)
+		-- Mode colors — GitHub Dark Dimmed palette
 		local function set_mode_hl()
 			vim.api.nvim_set_hl(0, "MiniStatuslineModeNormal", { bg = "#2d333b", fg = "#cdd9e5", bold = true })
 			vim.api.nvim_set_hl(0, "MiniStatuslineModeInsert", { bg = "#1f3325", fg = "#cdd9e5", bold = true })
@@ -46,6 +53,7 @@ return {
 			vim.api.nvim_set_hl(0, "MiniStatuslineModeReplace", { bg = "#351515", fg = "#cdd9e5", bold = true })
 			vim.api.nvim_set_hl(0, "MiniStatuslineModeCommand", { bg = "#1c2128", fg = "#cdd9e5", bold = true })
 		end
+
 		set_mode_hl()
 		vim.api.nvim_create_autocmd("ColorScheme", { callback = set_mode_hl })
 
@@ -61,10 +69,14 @@ return {
 		}
 
 		MiniStatusline.config.content.active = function()
-			local m = mode_map[vim.fn.mode()] or { label = vim.fn.mode(), hl = "MiniStatuslineModeNormal" }
+			local m = mode_map[vim.fn.mode()] or {
+				label = vim.fn.mode(),
+				hl = "MiniStatuslineModeNormal",
+			}
 			local git = MiniStatusline.section_git({ trunc_width = 75 })
 			local diag = MiniStatusline.section_diagnostics({ trunc_width = 75 })
 			local file = MiniStatusline.section_filename({ trunc_width = 140 })
+
 			return MiniStatusline.combine_groups({
 				{ hl = m.hl, strings = { m.label } },
 				{ hl = "MiniStatuslineDevinfo", strings = { git } },
