@@ -50,9 +50,7 @@ return {
 				-- Toggle inlay hints.
 				if client and client:supports_method("textDocument/inlayHint", event.buf) then
 					map("<leader>th", function()
-						vim.lsp.inlay_hint.enable(
-							not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf })
-						)
+						vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }))
 					end, "Toggle inlay hints")
 				end
 			end,
@@ -259,7 +257,13 @@ return {
 					},
 				})
 			end,
-			settings = { Lua = {} },
+			settings = {
+				Lua = {
+					diagnostics = {
+						globals = { "o", "hl" },
+					},
+				},
+			},
 		})
 		vim.lsp.enable("lua_ls")
 
