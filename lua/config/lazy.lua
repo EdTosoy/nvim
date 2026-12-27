@@ -51,6 +51,11 @@ require("lazy").setup({
 	{ import = "plugins" },
 }, {
 	lockfile = lockfile,
+
+	change_detection = {
+		notify = false,
+	},
+
 	ui = {
 		icons = vim.g.have_nerd_font and {} or {
 			cmd = "⌘",
