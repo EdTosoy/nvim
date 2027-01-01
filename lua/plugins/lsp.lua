@@ -1,284 +1,209 @@
 return {
-	"neovim/nvim-lspconfig",
-	dependencies = {
-		{ "j-hui/fidget.nvim", opts = {} },
-	},
+	"echasnovski/mini.nvim",
 	config = function()
-		-- --------------------------------------------------------
-		-- LSP lifecycle
-		-- --------------------------------------------------------
-		local lsp_attach = vim.api.nvim_create_augroup("lsp-attach", { clear = true })
-		local lsp_detach = vim.api.nvim_create_augroup("lsp-detach", { clear = true })
-		local lsp_highlight = vim.api.nvim_create_augroup("lsp-highlight", { clear = true })
+		require("mini.ai").setup({ n_lines = 500 })
+		require("mini.surround").setup()
+		require("mini.pairs").setup()
 
-		vim.api.nvim_create_autocmd("LspAttach", {
-			group = lsp_attach,
-			callback = function(event)
-				local map = function(keys, func, desc, mode)
-					vim.keymap.set(mode or "n", keys, func, {
-						buffer = event.buf,
-						desc = "LSP: " .. desc,
-					})
-				end
-
-				map("grn", vim.lsp.buf.rename, "Rename")
-				map("gra", vim.lsp.buf.code_action, "Code action", { "n", "x" })
-				map("grD", vim.lsp.buf.declaration, "Go to declaration")
-				map("K", vim.lsp.buf.hover, "Hover docs")
-
-				local client = vim.lsp.get_client_by_id(event.data.client_id)
-
-				if client then
-					client.server_capabilities.semanticTokensProvider = nil
-				end
-
-				-- Highlight references to the word under cursor.
-				if client and client:supports_method("textDocument/documentHighlight", event.buf) then
-					vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
-						buffer = event.buf,
-						group = lsp_highlight,
-						callback = vim.lsp.buf.document_highlight,
-					})
-
-					vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
-						buffer = event.buf,
-						group = lsp_highlight,
-						callback = vim.lsp.buf.clear_references,
-					})
-				end
-
-				-- Toggle inlay hints.
-				if client and client:supports_method("textDocument/inlayHint", event.buf) then
-					map("<leader>th", function()
-						vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }))
-					end, "Toggle inlay hints")
-				end
-			end,
-		})
-
-		vim.api.nvim_create_autocmd("LspDetach", {
-			group = lsp_detach,
-			callback = function(event)
-				vim.lsp.buf.clear_references()
-				vim.api.nvim_clear_autocmds({
-					group = lsp_highlight,
-					buffer = event.buf,
-				})
-			end,
-		})
-
-		-- --------------------------------------------------------
-		-- TypeScript / JavaScript
-		-- --------------------------------------------------------
-		vim.lsp.config("ts_ls", {
-			settings = {
-				typescript = {
-					suggest = {
-						autoImports = true,
-						includeCompletionsForModuleExports = true,
-						includeCompletionsWithInsertText = true,
-					},
-					preferences = { importModuleSpecifier = "non-relative" },
-				},
-				javascript = {
-					suggest = {
-						autoImports = true,
-						includeCompletionsForModuleExports = true,
-					},
-				},
+		-- Movement
+		require("mini.move").setup({
+			mappings = {
+				left = "<M-h>",
+				right = "<M-l>",
+				down = "<M-j>",
+				up = "<M-k>",
+				line_left = "<M-h>",
+				line_right = "<M-l>",
+				line_down = "<M-j>",
+				line_up = "<M-k>",
 			},
 		})
-		vim.lsp.enable("ts_ls")
 
-		-- --------------------------------------------------------
-		-- Angular Language Server
-		-- --------------------------------------------------------
-		vim.lsp.config("angularls", {
-			filetypes = { "typescript", "html", "htmlangular" },
-			root_markers = {
-				"angular.json",
-				"nx.json",
-				"project.json",
+		-- File explorer
+		require("mini.files").setup({
+			mappings = {
+				go_in = "h",
+				go_in_plus = "H",
+				go_out = "l",
+				go_out_plus = "L",
+			},
+			windows = {
+				preview = true,
+				width_preview = 50,
+			},
+			options = {
+				use_as_default_explorer = true,
+			},
+			content = {
+				filter = function()
+					return true
+				end,
 			},
 		})
-		vim.lsp.enable("angularls")
 
-		-- --------------------------------------------------------
-		-- HTML
-		-- --------------------------------------------------------
-		vim.lsp.config("html", {
-			filetypes = { "html", "htmlangular" },
-		})
-		vim.lsp.enable("html")
+		-- Right-to-left mini.files layout
+		-- Parent directories on the right.
+		-- Child directories on the left.
+		-- Preview on the far left.
+		local function set_minifiles_rtl()
+			local state = MiniFiles.get_explorer_state()
+			if not state or not state.windows then
+				return
+			end
 
-		-- --------------------------------------------------------
-		-- CSS
-		-- --------------------------------------------------------
-		vim.lsp.config("cssls", {})
-		vim.lsp.enable("cssls")
+			-- Map each branch path to its depth.
+			local branch_depth = {}
+			for i, path in ipairs(state.branch) do
+				branch_depth[path] = i
+			end
 
-		-- --------------------------------------------------------
-		-- ESLint
-		-- --------------------------------------------------------
-		vim.lsp.config("eslint", {
-			filetypes = {
-				"javascript",
-				"javascriptreact",
-				"typescript",
-				"typescriptreact",
-				"htmlangular",
-			},
-		})
-		vim.lsp.enable("eslint")
+			local directories = {}
+			local other_windows = {}
 
-		-- --------------------------------------------------------
-		-- Nix
-		-- --------------------------------------------------------
-		vim.lsp.config("nil_ls", {})
-		vim.lsp.enable("nil_ls")
+			-- Collect actual window configurations.
+			for _, item in ipairs(state.windows) do
+				local win_id = item.win_id
 
-		-- --------------------------------------------------------
-		-- Terraform
-		-- --------------------------------------------------------
-		vim.lsp.config("terraformls", {
-			cmd = { "terraform-ls", "serve" },
-			filetypes = { "tf", "terraform", "terraform-vars" },
-			root_markers = {
-				".terraform",
-				".git",
-				"terraform.tf",
-				"main.tf",
-			},
-			on_attach = function()
-				print("terraformls attached")
-			end,
-		})
-		vim.lsp.enable("terraformls")
+				if vim.api.nvim_win_is_valid(win_id) then
+					local config = vim.api.nvim_win_get_config(win_id)
+					local depth = branch_depth[item.path]
 
-		-- --------------------------------------------------------
-		-- Tailwind CSS
-		-- --------------------------------------------------------
-		vim.lsp.config("tailwindcss", {
-			filetypes = {
-				"htmlangular",
-				"css",
-				"typescript",
-				"javascript",
-				"typescriptreact",
-				"javascriptreact",
-			},
-			settings = {
-				tailwindCSS = {
-					experimental = {
-						classRegex = {
-							{ "cva\\(([^)]*)\\)", "[\"'`]([^\"'`]*).*?[\"'`]" },
-							{ "cx\\(([^)]*)\\)", "(?:'|\"|`)([^'\"]*)(?:'|\"|`)" },
-						},
-					},
-				},
-			},
-		})
-		vim.lsp.enable("tailwindcss")
+					local entry = {
+						win_id = win_id,
+						config = config,
+						depth = depth,
+					}
 
-		-- --------------------------------------------------------
-		-- Emmet
-		-- --------------------------------------------------------
-		vim.lsp.config("emmet_language_server", {
-			filetypes = {
-				"htmlangular",
-				"css",
-				"javascript",
-				"typescript",
-				"javascriptreact",
-				"typescriptreact",
-			},
-		})
-		vim.lsp.enable("emmet_language_server")
-
-		-- --------------------------------------------------------
-		-- Prisma
-		-- Requires prettier-plugin-prisma in the project.
-		-- --------------------------------------------------------
-		vim.lsp.config("prismals", {})
-		vim.lsp.enable("prismals")
-
-		-- --------------------------------------------------------
-		-- Python
-		-- basedpyright: type checking / completions
-		-- Ruff: linting / formatting
-		-- --------------------------------------------------------
-		vim.lsp.config("basedpyright", {
-			root_markers = {
-				"pyproject.toml",
-				".git",
-				"setup.py",
-				"setup.cfg",
-				"requirements.txt",
-			},
-			settings = {
-				basedpyright = {
-					analysis = {
-						autoImportCompletions = true,
-						autoSearchPaths = true,
-						diagnosticMode = "workspace",
-						typeCheckingMode = "standard",
-					},
-					disableTaggedHints = true,
-				},
-			},
-		})
-		vim.lsp.enable("basedpyright")
-
-		vim.lsp.config("ruff", {
-			filetypes = { "python" },
-			on_attach = function(client)
-				client.server_capabilities.hoverProvider = false
-			end,
-		})
-		vim.lsp.enable("ruff")
-
-		-- --------------------------------------------------------
-		-- Lua
-		-- --------------------------------------------------------
-		vim.lsp.config("lua_ls", {
-			on_init = function(client)
-				if client.workspace_folders then
-					local path = client.workspace_folders[1].name
-					if path ~= vim.fn.stdpath("config") and vim.uv.fs_stat(path .. "/.luarc.json") then
-						return
+					if depth then
+						table.insert(directories, entry)
+					else
+						table.insert(other_windows, entry)
 					end
 				end
+			end
 
-				client.config.settings.Lua = vim.tbl_deep_extend("force", client.config.settings.Lua, {
-					runtime = { version = "LuaJIT" },
-					workspace = {
-						checkThirdParty = false,
-						library = vim.api.nvim_get_runtime_file("", true),
-					},
-				})
-			end,
-			settings = {
-				Lua = {
-					diagnostics = {
-						globals = { "o", "hl" },
-					},
-				},
-			},
+			-- Sort directories from root to deepest child.
+			table.sort(directories, function(a, b)
+				return a.depth < b.depth
+			end)
+
+			-- Start at the right edge of the editor.
+			local right_edge = vim.o.columns - 2
+
+			-- Place parents on the right and children on the left.
+			for _, item in ipairs(directories) do
+				local config = item.config
+
+				config.col = right_edge - config.width
+
+				vim.api.nvim_win_set_config(item.win_id, config)
+
+				right_edge = config.col - 2
+			end
+
+			-- Place preview windows to the left of directory columns.
+			for _, item in ipairs(other_windows) do
+				local config = item.config
+
+				config.col = right_edge - config.width
+
+				vim.api.nvim_win_set_config(item.win_id, config)
+
+				right_edge = config.col - 2
+			end
+		end
+
+		vim.api.nvim_create_autocmd("User", {
+			pattern = "MiniFilesWindowUpdate",
+			desc = "Mirror mini.files layout from right to left",
+			callback = set_minifiles_rtl,
 		})
-		vim.lsp.enable("lua_ls")
 
-		-- --------------------------------------------------------
-		-- Markdown
-		-- --------------------------------------------------------
-		vim.lsp.config("marksman", {})
-		vim.lsp.enable("marksman")
+		-- File explorer keybindings
+		vim.keymap.set("n", "<leader>.", function()
+			local mf = require("mini.files")
+			if not mf.close() then
+				mf.open(vim.api.nvim_buf_get_name(0))
+			end
+		end, { desc = "File explorer (current file)" })
 
-		-- --------------------------------------------------------
-		-- Bash
-		-- --------------------------------------------------------
-		vim.lsp.config("bashls", {
-			filetypes = { "sh", "bash" },
+		vim.keymap.set("n", "<leader>E", function()
+			local mf = require("mini.files")
+			if not mf.close() then
+				mf.open()
+			end
+		end, { desc = "File explorer (cwd)" })
+
+		-- Statusline
+		require("mini.statusline").setup({
+			use_icons = vim.g.have_nerd_font,
 		})
-		vim.lsp.enable("bashls")
+
+		-- Mode colors — GitHub Dark Dimmed palette
+		local function set_mode_hl()
+			vim.api.nvim_set_hl(0, "MiniStatuslineModeNormal", {
+				bg = "#2d333b",
+				fg = "#cdd9e5",
+				bold = true,
+			})
+			vim.api.nvim_set_hl(0, "MiniStatuslineModeInsert", {
+				bg = "#1f3325",
+				fg = "#cdd9e5",
+				bold = true,
+			})
+			vim.api.nvim_set_hl(0, "MiniStatuslineModeVisual", {
+				bg = "#264466",
+				fg = "#cdd9e5",
+				bold = true,
+			})
+			vim.api.nvim_set_hl(0, "MiniStatuslineModeReplace", {
+				bg = "#351515",
+				fg = "#cdd9e5",
+				bold = true,
+			})
+			vim.api.nvim_set_hl(0, "MiniStatuslineModeCommand", {
+				bg = "#1c2128",
+				fg = "#cdd9e5",
+				bold = true,
+			})
+		end
+
+		set_mode_hl()
+
+		vim.api.nvim_create_autocmd("ColorScheme", {
+			callback = set_mode_hl,
+		})
+
+		local mode_map = {
+			["n"] = { label = "NORMAL", hl = "MiniStatuslineModeNormal" },
+			["i"] = { label = "INSERT", hl = "MiniStatuslineModeInsert" },
+			["v"] = { label = "VISUAL", hl = "MiniStatuslineModeVisual" },
+			["V"] = { label = "V-LINE", hl = "MiniStatuslineModeVisual" },
+			["\22"] = { label = "V-BLOCK", hl = "MiniStatuslineModeVisual" },
+			["R"] = { label = "REPLACE", hl = "MiniStatuslineModeReplace" },
+			["c"] = { label = "COMMAND", hl = "MiniStatuslineModeCommand" },
+			["t"] = { label = "TERMINAL", hl = "MiniStatuslineModeInsert" },
+		}
+
+		MiniStatusline.config.content.active = function()
+			local m = mode_map[vim.fn.mode()] or {
+				label = vim.fn.mode(),
+				hl = "MiniStatuslineModeNormal",
+			}
+
+			local git = MiniStatusline.section_git({ trunc_width = 75 })
+			local diag = MiniStatusline.section_diagnostics({ trunc_width = 75 })
+			local file = MiniStatusline.section_filename({ trunc_width = 140 })
+
+			return MiniStatusline.combine_groups({
+				{ hl = m.hl, strings = { m.label } },
+				{ hl = "MiniStatuslineDevinfo", strings = { git } },
+				"%<",
+				{ hl = "MiniStatuslineFilename", strings = { file } },
+				"%=",
+				{ hl = "MiniStatuslineDevinfo", strings = { diag } },
+				{ hl = m.hl, strings = { "%2l:%-2v" } },
+			})
+		end
 	end,
 }
